@@ -1,0 +1,69 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = 'taskmanager-pr'
+        CONTAINER_NAME = 'taskmanager-pr-container'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Setup') {
+            steps {
+                bat 'python -m pip install -r requirements.txt'
+                bat 'python -m pip install pytest'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                bat 'python -m pytest -v'
+            }
+        }
+
+        stage('Run Docker') {
+            steps {
+                bat 'docker build -t taskmanager-pr .'
+                powershell 'docker rm -f taskmanager-pr-container 2>$null; exit 0'
+                bat 'docker run -d -p 5001:5000 --name taskmanager-pr-container taskmanager-pr'
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                powershell '''
+                    try {
+                        $response = Invoke-WebRequest -Uri "http://localhost:5001" -TimeoutSec 20
+                        if ($response.StatusCode -eq 200) {
+                            "Smoke Test: PASSED - HTTP 200" | Out-File smoke-result.txt
+                        } else {
+                            throw "Unexpected HTTP status"
+                        }
+                    }
+                    catch {
+                        "Smoke Test: FAILED - $_" | Out-File smoke-result.txt
+                        exit 1
+                    }
+                '''
+            }
+        }
+
+        stage('Archive Artifacts') {
+            steps {
+                archiveArtifacts artifacts: 'smoke-result.txt', allowEmptyArchive: true
+            }
+        }
+    }
+
+    post {
+        always {
+           powershell 'docker rm -f taskmanager-pr-container 2>$null; exit 0'
+        }
+    }
+}
