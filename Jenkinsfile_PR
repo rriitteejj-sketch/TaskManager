@@ -16,16 +16,15 @@ pipeline {
 
         stage('Setup') {
             steps {
-                bat 'python -m pip install -r requirements.txt'
-                bat 'python -m pip install pytest'
-            }
-        }
-
+                bat '"C:\\Users\\HP2026\\AppData\\Local\\Programs\\Python\\Python312\\python.exe" -m pip install -r requirements.txt'
+                bat '"C:\\Users\\HP2026\\AppData\\Local\\Programs\\Python\\Python312\\python.exe" -m pip install pytest'
+    }
+}
         stage('Build') {
             steps {
-                bat 'python -m pytest -v'
-            }
-        }
+                bat '"C:\\Users\\HP2026\\AppData\\Local\\Programs\\Python\\Python312\\python.exe" -m pytest -v'
+    }
+}
 
         stage('Run Docker') {
             steps {
