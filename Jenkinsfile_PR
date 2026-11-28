@@ -37,21 +37,34 @@ pipeline {
         stage('Smoke Test') {
             steps {
                 powershell '''
-                    try {
-                        $response = Invoke-WebRequest -Uri "http://localhost:5001" -TimeoutSec 20
-                        if ($response.StatusCode -eq 200) {
-                            "Smoke Test: PASSED - HTTP 200" | Out-File smoke-result.txt
-                        } else {
-                            throw "Unexpected HTTP status"
-                        }
+                     $success = $false
+
+                    for ($i = 1; $i -le 10; $i++) {
+                        try {
+                             $response = Invoke-WebRequest -Uri "http://localhost:5001" -UseBasicParsing -TimeoutSec 5
+
+                             if ($response.StatusCode -eq 200) {
+                                Write-Host "Smoke Test: PASSED - HTTP 200"
+                                "Smoke Test: PASSED - HTTP 200" | Out-File smoke-result.txt
+                                $success = $true
+                                break
                     }
-                    catch {
-                        "Smoke Test: FAILED - $_" | Out-File smoke-result.txt
-                        exit 1
-                    }
-                '''
+                }
+                        catch {
+                            Write-Host "Tentative $i : application not ready yet"
+                            Start-Sleep -Seconds 2
+                }
             }
-        }
+
+                    if (-not $success) {
+                        Write-Host "Docker logs:"
+                        docker logs taskmanager-pr-container
+                        "Smoke Test: FAILED" | Out-File smoke-result.txt
+                        exit 1
+            }
+        '''
+    }
+}
 
         stage('Archive Artifacts') {
             steps {
