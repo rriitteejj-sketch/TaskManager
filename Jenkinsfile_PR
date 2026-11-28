@@ -1,0 +1,81 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = 'taskmanager-pr'
+        CONTAINER_NAME = 'taskmanager-pr-container'
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Setup') {
+            steps {
+                bat '"C:\\Users\\HP2026\\AppData\\Local\\Programs\\Python\\Python312\\python.exe" -m pip install -r requirements.txt'
+                bat '"C:\\Users\\HP2026\\AppData\\Local\\Programs\\Python\\Python312\\python.exe" -m pip install pytest'
+    }
+}
+        stage('Build') {
+            steps {
+                bat '"C:\\Users\\HP2026\\AppData\\Local\\Programs\\Python\\Python312\\python.exe" -m pytest -v'
+    }
+}
+
+        stage('Run Docker') {
+            steps {
+                bat 'docker build -t taskmanager-pr .'
+                powershell 'docker rm -f taskmanager-pr-container 2>$null; exit 0'
+                bat 'docker run -d -p 5001:5000 --name taskmanager-pr-container taskmanager-pr'
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                powershell '''
+                     $success = $false
+
+                    for ($i = 1; $i -le 10; $i++) {
+                        try {
+                             $response = Invoke-WebRequest -Uri "http://localhost:5001" -UseBasicParsing -TimeoutSec 5
+
+                             if ($response.StatusCode -eq 200) {
+                                Write-Host "Smoke Test: PASSED - HTTP 200"
+                                "Smoke Test: PASSED - HTTP 200" | Out-File smoke-result.txt
+                                $success = $true
+                                break
+                    }
+                }
+                        catch {
+                            Write-Host "Tentative $i : application not ready yet"
+                            Start-Sleep -Seconds 2
+                }
+            }
+
+                    if (-not $success) {
+                        Write-Host "Docker logs:"
+                        docker logs taskmanager-pr-container
+                        "Smoke Test: FAILED" | Out-File smoke-result.txt
+                        exit 1
+            }
+        '''
+    }
+}
+
+        stage('Archive Artifacts') {
+            steps {
+                archiveArtifacts artifacts: 'smoke-result.txt', allowEmptyArchive: true
+            }
+        }
+    }
+
+    post {
+        always {
+           powershell 'docker rm -f taskmanager-pr-container 2>$null; exit 0'
+        }
+    }
+}
