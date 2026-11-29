@@ -24,7 +24,7 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                bat 'docker build -t taskmanager:latest .'
+                bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" version'
             }
         }
     }
