@@ -3,10 +3,13 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = 'taskmanager-member2'
-        CONTAINER_NAME = 'taskmanager-member2-container'
-        APP_PORT = '5001'
-    }
+    IMAGE_NAME = 'taskmanager-member2'
+    CONTAINER_NAME = 'taskmanager-member2-container'
+    APP_PORT = '5001'
+
+    PYTHON_EXE = 'C:\\Users\\21692\\AppData\\Local\\Programs\\Python\\Python315\\python.exe'
+    DOCKER_EXE = 'C:\\Users\\21692\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+}
 
     options {
         timestamps()
@@ -22,17 +25,19 @@ pipeline {
             }
         }
 
-        stage('2 - Setup Python and Dependencies') {
-            steps {
-                bat '''
-                    python --version
-                    python -m venv .venv
-                    .venv/Scripts/python.exe -m pip install --upgrade pip
-                    .venv/Scripts/python.exe -m pip install -r requirements.txt
-                    .venv/Scripts/python.exe -m pip install pytest
-                '''
-            }
-        }
+       stage('2 - Setup Python and Dependencies') {
+    steps {
+        bat '''
+            "%PYTHON_EXE%" --version
+            "%PYTHON_EXE%" -m venv .venv
+            .venv\\Scripts\\python.exe -m pip install --upgrade pip
+            .venv\\Scripts\\python.exe -m pip install -r requirements.txt
+            .venv\\Scripts\\python.exe -m pip install pytest
+
+            if errorlevel 1 exit /b 1
+        '''
+    }
+}
 
         stage('3 - Build Application and Run Tests') {
             steps {
@@ -46,13 +51,17 @@ pipeline {
         stage('4 - Build and Run Docker Container') {
             steps {
                 bat '''
-                    docker version
-                    docker build -f Dockerfile.member2 -t %IMAGE_NAME% .
+    "%DOCKER_EXE%" version
+    if errorlevel 1 exit /b 1
 
-                    docker rm -f %CONTAINER_NAME% >NUL 2>&1
+    "%DOCKER_EXE%" build -f Dockerfile.member2 -t %IMAGE_NAME% .
+    if errorlevel 1 exit /b 1
 
-                    docker run -d --name %CONTAINER_NAME% -p %APP_PORT%:5000 %IMAGE_NAME%
-                '''
+    "%DOCKER_EXE%" rm -f %CONTAINER_NAME% >NUL 2>&1
+
+    "%DOCKER_EXE%" run -d --name %CONTAINER_NAME% -p %APP_PORT%:5000 %IMAGE_NAME%
+    if errorlevel 1 exit /b 1
+'''
             }
         }
 
