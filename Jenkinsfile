@@ -11,14 +11,14 @@ pipeline {
 
         stage('Install Dependencies') {
             steps {
-                bat 'py --version'
-                bat 'py -m pip install -r requirements.txt'
+                bat '"C:\\Users\\Yomna\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe" --version'
+                bat '"C:\\Users\\Yomna\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe" -m pip install -r requirements.txt'
             }
         }
 
         stage('Run Tests') {
             steps {
-                bat 'py -m pytest -v'
+                bat '"C:\\Users\\Yomna\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe" -m pytest -v'
             }
         }
 
