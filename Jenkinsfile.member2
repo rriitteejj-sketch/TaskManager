@@ -74,7 +74,10 @@ pipeline {
                     mkdir reports
                 '''
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
 
         stage('2 - Setup') {
@@ -92,7 +95,10 @@ pipeline {
                     if errorlevel 1 exit /b 1
                 '''
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
 
         stage('3 - Build & Tests (parallele par version Python)') {
@@ -107,22 +113,37 @@ pipeline {
                             if errorlevel 1 exit /b 1
                         '''
                     }
-                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                    post {
+                        success { script { mark('PASSED') } }
+                        failure { script { mark('FAILED') } }
+                    }
                 }
                 stage('Python 3.11 (Docker)') {
                     steps { script { testInDocker('3.11') } }
-                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                    post {
+                        success { script { mark('PASSED') } }
+                        failure { script { mark('FAILED') } }
+                    }
                 }
                 stage('Python 3.12 (Docker)') {
                     steps { script { testInDocker('3.12') } }
-                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                    post {
+                        success { script { mark('PASSED') } }
+                        failure { script { mark('FAILED') } }
+                    }
                 }
                 stage('Python 3.13 (Docker)') {
                     steps { script { testInDocker('3.13') } }
-                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                    post {
+                        success { script { mark('PASSED') } }
+                        failure { script { mark('FAILED') } }
+                    }
                 }
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
 
         stage('4 - Run (Docker)') {
@@ -140,7 +161,10 @@ pipeline {
                     "%DOCKER_EXE%" image ls %IMAGE_NAME%
                 '''
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
 
         stage('5 - Smoke Test') {
@@ -150,7 +174,10 @@ pipeline {
                     bat "%VENV_PY% scripts\\smoke_test.py http://localhost:%APP_PORT% artifacts\\smoke-results.txt ${flag}"
                 }
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
 
         stage('6 - Archive Artifacts') {
@@ -163,7 +190,10 @@ pipeline {
                 archiveArtifacts artifacts: 'artifacts/**, reports/**', fingerprint: true
                 junit testResults: 'reports/*.xml', allowEmptyResults: false
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
 
         stage('7 - Cleanup') {
@@ -176,7 +206,10 @@ pipeline {
                     exit /b 0
                 '''
             }
-            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+            post {
+                success { script { mark('PASSED') } }
+                failure { script { mark('FAILED') } }
+            }
         }
     }
 
