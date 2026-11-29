@@ -50,14 +50,227 @@ pipeline {
 
         stage('4 - Build and Run Docker Container') {
             steps {
+                // =====================================================================
+//  Pipeline 2 (membre 2) : BUILD COMPLET SUR PUSH - branche dev
+//  Agent : Jenkins Windows (bat) + Docker Desktop
+//  Stages : Checkout -> Setup -> Build (parallele) -> Run Docker
+//           -> Smoke Test -> Archive Artifacts -> Cleanup
+// =====================================================================
+
+// Statut de chaque stage (rempli par les blocs post, utilise pour le rapport)
+stageStatus = [:]
+
+def mark(String status) {
+    stageStatus[env.STAGE_NAME] = status
+}
+
+// Build + tests dans une image Docker pour une version de Python donnee
+def testInDocker(String pyVersion) {
+    def tag = 'py' + pyVersion.replace('.', '')
+    bat """
+        "%DOCKER_EXE%" build --progress=plain --target test --build-arg PYTHON_VERSION=${pyVersion} -f Dockerfile.member2 -t %IMAGE_NAME%:test-${tag} . > artifacts\\build-${tag}.log 2>&1
+        set RC=%ERRORLEVEL%
+        type artifacts\\build-${tag}.log
+        if not "%RC%"=="0" exit /b %RC%
+
+        "%DOCKER_EXE%" rm -f %IMAGE_NAME%-extract-${tag} >NUL 2>&1
+        "%DOCKER_EXE%" create --name %IMAGE_NAME%-extract-${tag} %IMAGE_NAME%:test-${tag}
+        if errorlevel 1 exit /b 1
+        "%DOCKER_EXE%" cp %IMAGE_NAME%-extract-${tag}:/reports/test-results.xml reports\\test-results-${tag}.xml
+        set RC=%ERRORLEVEL%
+        "%DOCKER_EXE%" rm -f %IMAGE_NAME%-extract-${tag} >NUL 2>&1
+        exit /b %RC%
+    """
+}
+
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME     = 'taskmanager-member2'
+        CONTAINER_NAME = 'taskmanager-member2-container'
+        APP_PORT       = '5001'
+        PYTHON_EXE     = 'C:\\Users\\21692\\AppData\\Local\\Programs\\Python\\Python315\\python.exe'
+        DOCKER_EXE     = 'C:\\Users\\21692\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        VENV_PY        = '.venv\\Scripts\\python.exe'
+    }
+
+    // Declenchement sur push : Jenkins interroge GitHub toutes les 2 min
+    // (la branche surveillee */dev se regle dans la config du job)
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    parameters {
+        booleanParam(name: 'SIMULATE_SMOKE_FAILURE', defaultValue: false,
+                     description: 'Demo : forcer un smoke test FAILED')
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    stages {
+
+        stage('1 - Checkout') {
+            steps {
+                checkout scm
+                echo "Branche : ${env.GIT_BRANCH}  |  Commit : ${env.GIT_COMMIT}"
                 bat '''
-    "%DOCKER_EXE%" version
-    if errorlevel 1 exit /b 1
+                    if exist artifacts rmdir /s /q artifacts
+                    if exist reports rmdir /s /q reports
+                    mkdir artifacts
+                    mkdir reports
+                '''
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
 
-    "%DOCKER_EXE%" build -f Dockerfile.member2 -t %IMAGE_NAME% .
-    if errorlevel 1 exit /b 1
+        stage('2 - Setup') {
+            steps {
+                bat '''
+                    "%PYTHON_EXE%" --version
+                    if errorlevel 1 exit /b 1
+                    if not exist %VENV_PY% "%PYTHON_EXE%" -m venv .venv
+                    if errorlevel 1 exit /b 1
+                    %VENV_PY% -m pip install --upgrade pip --quiet
+                    if errorlevel 1 exit /b 1
+                    %VENV_PY% -m pip install -r requirements.txt pytest --quiet
+                    if errorlevel 1 exit /b 1
+                    "%DOCKER_EXE%" version
+                    if errorlevel 1 exit /b 1
+                '''
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
 
-    "%DOCKER_EXE%" rm -f %CONTAINER_NAME% >NUL 2>&1
+        stage('3 - Build & Tests (parallele par version Python)') {
+            failFast true
+            parallel {
+                stage('Python 3.15 (agent local)') {
+                    steps {
+                        bat '''
+                            %VENV_PY% -m compileall -q app.py
+                            if errorlevel 1 exit /b 1
+                            %VENV_PY% -m pytest -v --junitxml=reports\\test-results-py315-local.xml
+                            if errorlevel 1 exit /b 1
+                        '''
+                    }
+                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                }
+                stage('Python 3.11 (Docker)') {
+                    steps { script { testInDocker('3.11') } }
+                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                }
+                stage('Python 3.12 (Docker)') {
+                    steps { script { testInDocker('3.12') } }
+                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                }
+                stage('Python 3.13 (Docker)') {
+                    steps { script { testInDocker('3.13') } }
+                    post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+                }
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
+
+        stage('4 - Run (Docker)') {
+            steps {
+                bat '''
+                    "%DOCKER_EXE%" build --progress=plain --target runtime -f Dockerfile.member2 -t %IMAGE_NAME%:%BUILD_NUMBER% -t %IMAGE_NAME%:latest . > artifacts\\build-runtime.log 2>&1
+                    set RC=%ERRORLEVEL%
+                    type artifacts\\build-runtime.log
+                    if not "%RC%"=="0" exit /b %RC%
+
+                    "%DOCKER_EXE%" rm -f %CONTAINER_NAME% >NUL 2>&1
+                    "%DOCKER_EXE%" run -d --name %CONTAINER_NAME% -p %APP_PORT%:5000 %IMAGE_NAME%:%BUILD_NUMBER%
+                    if errorlevel 1 exit /b 1
+                    "%DOCKER_EXE%" ps --filter "name=%CONTAINER_NAME%"
+                    "%DOCKER_EXE%" image ls %IMAGE_NAME%
+                '''
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
+
+        stage('5 - Smoke Test') {
+            steps {
+                script {
+                    def flag = params.SIMULATE_SMOKE_FAILURE ? '--simulate-failure' : ''
+                    bat "%VENV_PY% scripts\\smoke_test.py http://localhost:%APP_PORT% artifacts\\smoke-results.txt ${flag}"
+                }
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
+
+        stage('6 - Archive Artifacts') {
+            steps {
+                bat '''
+                    "%DOCKER_EXE%" logs %CONTAINER_NAME% > artifacts\\container.log 2>&1
+                    "%DOCKER_EXE%" inspect --format "{{.State.Health.Status}}" %CONTAINER_NAME% > artifacts\\container-health.txt 2>&1
+                    exit /b 0
+                '''
+                archiveArtifacts artifacts: 'artifacts/**, reports/**', fingerprint: true
+                junit testResults: 'reports/*.xml', allowEmptyResults: false
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
+
+        stage('7 - Cleanup') {
+            steps {
+                bat '''
+                    "%DOCKER_EXE%" rm -f %CONTAINER_NAME% >NUL 2>&1
+                    "%DOCKER_EXE%" rmi %IMAGE_NAME%:%BUILD_NUMBER% %IMAGE_NAME%:test-py311 %IMAGE_NAME%:test-py312 %IMAGE_NAME%:test-py313 >NUL 2>&1
+                    "%DOCKER_EXE%" image prune -f >NUL 2>&1
+                    echo Docker cleanup completed.
+                    exit /b 0
+                '''
+            }
+            post { success { script { mark('PASSED') } } failure { script { mark('FAILED') } } }
+        }
+    }
+
+    post {
+        always {
+            // Nettoyage de secours (meme si un stage a echoue)
+            bat '''
+                "%DOCKER_EXE%" rm -f %CONTAINER_NAME% >NUL 2>&1
+                echo Final cleanup completed.
+                exit /b 0
+            '''
+            // Rapport de pipeline : statut de chaque stage
+            script {
+                def order = ['1 - Checkout', '2 - Setup',
+                             '3 - Build & Tests (parallele par version Python)',
+                             'Python 3.15 (agent local)', 'Python 3.11 (Docker)',
+                             'Python 3.12 (Docker)', 'Python 3.13 (Docker)',
+                             '4 - Run (Docker)', '5 - Smoke Test',
+                             '6 - Archive Artifacts', '7 - Cleanup']
+                def lines = []
+                lines << 'PIPELINE REPORT - Build complet sur push (dev)'
+                lines << "Job      : ${env.JOB_NAME} #${env.BUILD_NUMBER}"
+                lines << "Branche  : ${env.GIT_BRANCH ?: 'n/a'}"
+                lines << "Commit   : ${env.GIT_COMMIT ?: 'n/a'}"
+                lines << "Duree    : ${currentBuild.durationString.replace(' and counting', '')}"
+                lines << '-' * 60
+                order.each { s ->
+                    def indent = s.startsWith('Python') ? '    ' : ''
+                    lines << (indent + s).padRight(55) + ' ' + (stageStatus[s] ?: 'SKIPPED')
+                }
+                lines << '-' * 60
+                lines << "RESULTAT GLOBAL : ${currentBuild.currentResult == 'SUCCESS' ? 'PASSED' : 'FAILED'}"
+                writeFile file: 'artifacts/pipeline-report.txt', text: lines.join('\n') + '\n'
+                echo lines.join('\n')
+            }
+            archiveArtifacts artifacts: 'artifacts/**, reports/**', allowEmptyArchive: true
+        }
+        success { echo 'BUILD PASSED' }
+        failure { echo 'BUILD FAILED - voir artifacts/pipeline-report.txt' }
+    }
+}
+rm -f %CONTAINER_NAME% >NUL 2>&1
 
     "%DOCKER_EXE%" run -d --name %CONTAINER_NAME% -p %APP_PORT%:5000 %IMAGE_NAME%
     if errorlevel 1 exit /b 1
