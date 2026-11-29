@@ -23,9 +23,10 @@ pipeline {
         }
 
         stage('Docker Build') {
-            steps {
-                bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" version'
-            }
+    steps {
+        bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" build -t taskmanager:latest .'
+    }
+}
         }
     }
 }
