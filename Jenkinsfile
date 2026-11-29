@@ -1,3 +1,5 @@
+
+
 pipeline {
     agent any
 
@@ -23,10 +25,9 @@ pipeline {
         }
 
         stage('Docker Build') {
-    steps {
-        bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" build -t taskmanager:latest .'
-    }
-}
+            steps {
+                bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" build -t taskmanager:latest .'
+            }
         }
     }
 }
