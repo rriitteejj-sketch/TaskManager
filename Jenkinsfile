@@ -1,5 +1,4 @@
 
-
 pipeline {
     agent any
 
@@ -27,6 +26,15 @@ pipeline {
         stage('Docker Build') {
             steps {
                 bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" build -t taskmanager:latest .'
+            }
+        }
+
+        stage('Deploy Container') {
+            steps {
+                script {
+                    bat(returnStatus: true, script: '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" rm -f taskmanager-jenkins')
+                }
+                bat '"C:\\Users\\Yomna\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" run -d --name taskmanager-jenkins -p 5002:5000 taskmanager:latest'
             }
         }
     }
