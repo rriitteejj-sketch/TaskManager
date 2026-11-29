@@ -1,9 +1,11 @@
+
 pipeline {
     agent any
 
     environment {
         IMAGE_NAME = 'taskmanager-member2'
         CONTAINER_NAME = 'taskmanager-member2-container'
+        APP_PORT = '5001'
     }
 
     options {
@@ -22,76 +24,51 @@ pipeline {
 
         stage('2 - Setup Python and Dependencies') {
             steps {
-                sh '''
-                    python3 --version
-                    python3 -m venv .venv
-                    .venv/bin/pip install --upgrade pip
-                    .venv/bin/pip install -r requirements.txt
-                    .venv/bin/pip install pytest
+                bat '''
+                    python --version
+                    python -m venv .venv
+                    .venv/Scripts/python.exe -m pip install --upgrade pip
+                    .venv/Scripts/python.exe -m pip install -r requirements.txt
+                    .venv/Scripts/python.exe -m pip install pytest
                 '''
             }
         }
 
         stage('3 - Build Application and Run Tests') {
             steps {
-                sh '''
-                    .venv/bin/python -m compileall -q app.py
-                    .venv/bin/python -m pytest -v \
-                        --junitxml=test-results.xml
+                bat '''
+                    .venv/Scripts/python.exe -m compileall -q app.py
+                    .venv/Scripts/python.exe -m pytest -v --junitxml=test-results.xml
                 '''
             }
         }
 
         stage('4 - Build and Run Docker Container') {
             steps {
-                sh '''
-                    docker build -f Dockerfile.member2 \
-                        -t ${IMAGE_NAME} .
+                bat '''
+                    docker version
+                    docker build -f Dockerfile.member2 -t %IMAGE_NAME% .
 
-                    docker rm -f ${CONTAINER_NAME} || true
+                    docker rm -f %CONTAINER_NAME% >NUL 2>&1
 
-                    docker run -d \
-                        --name ${CONTAINER_NAME} \
-                        -p 5000:5000 \
-                        ${IMAGE_NAME}
+                    docker run -d --name %CONTAINER_NAME% -p %APP_PORT%:5000 %IMAGE_NAME%
                 '''
             }
         }
 
         stage('5 - Smoke Test') {
             steps {
-                sh '''
-                    python3 - <<'PY'
-                    import time
-                    import urllib.request
-
-                    url = "http://localhost:5000/"
-
-                    for attempt in range(15):
-                        try:
-                            response = urllib.request.urlopen(
-                                url, timeout=3
-                            )
-                            print("HTTP Status:", response.status)
-                            if response.status == 200:
-                                print("Smoke Test PASSED")
-                                break
-                        except Exception as error:
-                            print("Waiting for application:", error)
-                            time.sleep(2)
-                    else:
-                        raise Exception("Smoke Test FAILED")
-                    PY
+                bat '''
+                    powershell -NoProfile -ExecutionPolicy Bypass -Command "$ok=$false; for($i=0; $i -lt 15; $i++){ try { $r=Invoke-WebRequest -Uri 'http://localhost:5001/' -TimeoutSec 3; if($r.StatusCode -eq 200){ Write-Output 'Smoke Test PASSED'; $ok=$true; break } } catch { Start-Sleep -Seconds 2 } }; if(-not $ok){ throw 'Smoke Test FAILED' }"
                 '''
             }
         }
 
         stage('6 - Archive Artifacts') {
             steps {
-                sh '''
-                    mkdir -p artifacts
-                    docker logs ${CONTAINER_NAME} \
-                        > artifacts/container.log 2>&1 || true
+                bat '''
+                    if not exist artifacts mkdir artifacts
+                    docker logs %CONTAINER_NAME% > artifacts/container.log 2>&1
                 '''
 
                 archiveArtifacts(
@@ -108,9 +85,10 @@ pipeline {
 
         stage('7 - Cleanup Docker Resources') {
             steps {
-                sh '''
-                    docker rm -f ${CONTAINER_NAME} || true
-                    docker rmi ${IMAGE_NAME} || true
+                bat '''
+                    docker rm -f %CONTAINER_NAME% >NUL 2>&1
+                    docker rmi %IMAGE_NAME% >NUL 2>&1
+                    echo Docker cleanup completed.
                 '''
             }
         }
@@ -118,10 +96,10 @@ pipeline {
 
     post {
         always {
-            sh '''
-                docker rm -f ${CONTAINER_NAME} || true
+            bat '''
+                docker rm -f %CONTAINER_NAME% >NUL 2>&1
+                echo Final cleanup completed.
             '''
-            echo 'Pipeline finished. Docker cleanup completed.'
         }
     }
 }
