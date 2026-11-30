@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # ---------------------------------------------------------------
 # Dockerfile multi-stage - TaskManager (membre 2)
 #   deps    : installe les dependances une seule fois (cache)

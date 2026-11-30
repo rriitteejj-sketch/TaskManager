@@ -6,7 +6,9 @@
 // =====================================================================
 
 // Statut de chaque stage (rempli par les blocs post, utilise pour le rapport)
-stageStatus = [:]
+import groovy.transform.Field
+
+@Field def stageStatus = [:]
 
 def mark(String status) {
     stageStatus[env.STAGE_NAME] = status
@@ -16,7 +18,7 @@ def mark(String status) {
 def testInDocker(String pyVersion) {
     def tag = 'py' + pyVersion.replace('.', '')
     bat """
-        "%DOCKER_EXE%" build --progress=plain --target test --build-arg PYTHON_VERSION=${pyVersion} -f Dockerfile.member2 -t %IMAGE_NAME%:test-${tag} . > artifacts\\build-${tag}.log 2>&1
+        "%DOCKER_EXE%" build --target test --build-arg PYTHON_VERSION=${pyVersion} -f Dockerfile.member2 -t %IMAGE_NAME%:test-${tag} . > artifacts\\build-${tag}.log 2>&1
         set RC=%ERRORLEVEL%
         type artifacts\\build-${tag}.log
         if not "%RC%"=="0" exit /b %RC%
@@ -149,7 +151,7 @@ pipeline {
         stage('4 - Run (Docker)') {
             steps {
                 bat '''
-                    "%DOCKER_EXE%" build --progress=plain --target runtime -f Dockerfile.member2 -t %IMAGE_NAME%:%BUILD_NUMBER% -t %IMAGE_NAME%:latest . > artifacts\\build-runtime.log 2>&1
+                    "%DOCKER_EXE%" build --target runtime -f Dockerfile.member2 -t %IMAGE_NAME%:%BUILD_NUMBER% -t %IMAGE_NAME%:latest . > artifacts\\build-runtime.log 2>&1
                     set RC=%ERRORLEVEL%
                     type artifacts\\build-runtime.log
                     if not "%RC%"=="0" exit /b %RC%
