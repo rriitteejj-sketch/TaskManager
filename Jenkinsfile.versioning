@@ -1,0 +1,53 @@
+
+pipeline {
+    agent any
+
+    environment {
+        APP_NAME = 'taskmanager'
+    }
+
+    stages {
+
+        // Etape 1 : Recuperer le projet
+        stage('Checkout') {
+            steps {
+                echo 'Recuperation du projet TaskManager...'
+                checkout scm
+            }
+        }
+
+        // Etape 2 : Generer automatiquement la version
+        stage('Versioning') {
+            steps {
+                script {
+                    env.VERSION = "1.0.${env.BUILD_NUMBER}"
+
+                    echo "Application : ${APP_NAME}"
+                    echo "Numero du build : ${env.BUILD_NUMBER}"
+                    echo "Version generee : ${env.VERSION}"
+                }
+            }
+        }
+
+        // Etape 3 : Installer les dependances et executer les tests
+        stage('Tests') {
+            steps {
+                bat 'python -m pip install -r requirements.txt'
+                bat 'python -m pytest -v'
+            }
+        }
+
+        // Etape 4 : Archiver les informations de version
+        stage('Archive Version') {
+            steps {
+                script {
+                    writeFile file: 'version.txt',
+                        text: "Application: ${APP_NAME}\nVersion: ${env.VERSION}\nBuild: ${env.BUILD_NUMBER}\n"
+
+                    archiveArtifacts artifacts: 'version.txt',
+                        fingerprint: true
+                }
+            }
+        }
+    }
+}
